@@ -37,6 +37,10 @@
 @33 = ~Purely Alphabetical: ~             // %B3Spell_Tooltip_MonolithicDisplayModePurelyAlphabetical%
 @34 = ~Clear~                             // %B3Spell_Tooltip_Clear%
 @35 = ~Keep Portraits Functional~         // %B3Spell_Tooltip_Keep_Portraits_Functional%
+@36 = ~Slot Hotkeys (F1-F11): ~           // %B3Spell_Tooltip_Slot_Hotkeys%
+@37 = ~Show Slot Hotkey Labels: ~         // %B3Spell_Tooltip_Show_Slot_Hotkeys%
+@38 = ~Edit Slot Hotkeys~                 // %B3Spell_Tooltip_Edit_Slot_Hotkeys%
+@39 = ~Slot Hotkeys: hover a spell slot and press a key to bind; right-click a slot to clear; Esc to exit~ // %B3Spell_Tooltip_Slot_Hotkeys_Bind_Hint%
 
 //////////////////
 // B3Spell.menu //

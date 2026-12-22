@@ -38,6 +38,10 @@ B3Spell_Tooltip_MonolithicDisplaySortModeSpellsFirst = "%B3Spell_Tooltip_Monolit
 B3Spell_Tooltip_MonolithicDisplayModePurelyAlphabetical = "%B3Spell_Tooltip_MonolithicDisplayModePurelyAlphabetical%"
 B3Spell_Tooltip_Clear = "%B3Spell_Tooltip_Clear%"
 B3Spell_Tooltip_Keep_Portraits_Functional = "%B3Spell_Tooltip_Keep_Portraits_Functional%"
+B3Spell_Tooltip_Slot_Hotkeys = "%B3Spell_Tooltip_Slot_Hotkeys%"
+B3Spell_Tooltip_Show_Slot_Hotkeys = "%B3Spell_Tooltip_Show_Slot_Hotkeys%"
+B3Spell_Tooltip_Edit_Slot_Hotkeys = "%B3Spell_Tooltip_Edit_Slot_Hotkeys%"
+B3Spell_Tooltip_Slot_Hotkeys_Bind_Hint = "%B3Spell_Tooltip_Slot_Hotkeys_Bind_Hint%"
 
 ---------------------------------
 -- WeiDU-defined Lua Constants --

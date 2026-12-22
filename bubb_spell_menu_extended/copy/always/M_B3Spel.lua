@@ -1211,13 +1211,27 @@ function B3Spell_CreateBam(enabled, bam, sequence, frame, x, y, w, h)
 	return instanceData
 end
 
-function B3Spell_CreateKeyBindingText(text, x, y)
+B3Spell_SlotLabelMetricsCache = {}
+
+function B3Spell_GetSlotLabelMetrics(text)
+	local _, screenHeight = Infinity_GetScreenSize()
+	local cacheKey = B3Spell_SlotSize .. "\0" .. screenHeight .. "\0" .. text
+	local cached = B3Spell_SlotLabelMetricsCache[cacheKey]
+	if cached then
+		return cached[1], cached[2]
+	end
 	local textW, textH
 	local pointSize = 1
 	repeat
 		textW, textH = B3Spell_GetTextWidthHeight("MODESTOM", pointSize, text.." ") -- space for wrapping to get width
 		pointSize = pointSize + 1
 	until textH >= B3Spell_SlotSize * 1/2
+	B3Spell_SlotLabelMetricsCache[cacheKey] = { textW, textH }
+	return textW, textH
+end
+
+function B3Spell_CreateKeyBindingText(text, x, y)
+	local textW, textH = B3Spell_GetSlotLabelMetrics(text)
 	local instanceData = B3Spell_CreateInstance("B3Spell_Menu", "B3Spell_Menu_TEMPLATE_Text", x + B3Spell_SlotSize * 5/52, y + B3Spell_SlotSize * 2/52, textW, textH)
 	instanceData.text = text
 	instanceData.color = 0x00FF00
@@ -1225,12 +1239,7 @@ function B3Spell_CreateKeyBindingText(text, x, y)
 end
 
 function B3Spell_CreateSlotHotkeyText(text, x, y)
-	local textW, textH
-	local pointSize = 1
-	repeat
-		textW, textH = B3Spell_GetTextWidthHeight("MODESTOM", pointSize, text.." ")
-		pointSize = pointSize + 1
-	until textH >= B3Spell_SlotSize * 1/2
+	local textW, textH = B3Spell_GetSlotLabelMetrics(text)
 	local instanceData = B3Spell_CreateInstance("B3Spell_Menu", "B3Spell_Menu_TEMPLATE_Text", x + B3Spell_SlotSize * 5/52, y + B3Spell_SlotSize - textH - B3Spell_SlotSize * 2/52, textW, textH)
 	instanceData.text = text
 	instanceData.color = 0xFFFF00
@@ -1375,7 +1384,7 @@ function B3Spell_CreateSpell(data, isGreen, x, y, w, h, slotHotkeyIndex)
 		local iconData = B3Spell_CreateIcon(true, data.spellIcon, data.spellCastableCount, data.spellDisabled, x, y, w, h)
 		B3Spell_SpellResrefToData[data.spellResref].iconData = iconData
 
-		if B3Spell_ShowKeyBindings == 1 then
+		if B3Spell_ShowKeyBindings == 1 and data.spellKeyBindingName and data.spellKeyBindingName ~= "" then
 			B3Spell_CreateKeyBindingText(data.spellKeyBindingName, x, y)
 		end
 
@@ -2256,12 +2265,21 @@ EEex_Utility_NewScope(function()
 	end
 end)
 
+B3Spell_TextWidthHeightCache = {}
+
 function B3Spell_GetTextWidthHeight(font, pointSize, text)
 
-	local effectivePoint = math.floor(EngineGlobals.g_pBaldurChitin.cVideo.pCurrentMode.nHeight * pointSize / CVidMode.SCREENHEIGHT)
+	local screenHeight = EngineGlobals.g_pBaldurChitin.cVideo.pCurrentMode.nHeight
+	local effectivePoint = math.floor(screenHeight * pointSize / CVidMode.SCREENHEIGHT)
 	if effectivePoint == 0 then
 		 -- This case causes Infinity_GetContentHeight() to crash (yes, really...)
 		return 0, 0
+	end
+
+	local cacheKey = font .. "\0" .. pointSize .. "\0" .. screenHeight .. "\0" .. text
+	local cached = B3Spell_TextWidthHeightCache[cacheKey]
+	if cached then
+		return cached[1], cached[2]
 	end
 
 	local oneLineHeight = Infinity_GetContentHeight(font, 0, "", pointSize, 0)
@@ -2271,6 +2289,7 @@ function B3Spell_GetTextWidthHeight(font, pointSize, text)
 		currentWidth = currentWidth + 1
 		currentHeight = Infinity_GetContentHeight(font, currentWidth, text, pointSize, 0)
 	until currentHeight <= oneLineHeight
+	B3Spell_TextWidthHeightCache[cacheKey] = { currentWidth, oneLineHeight }
 	return currentWidth, oneLineHeight
 end
 

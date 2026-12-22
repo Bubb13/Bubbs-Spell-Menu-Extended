@@ -1381,6 +1381,14 @@ function B3Spell_CreateSpell(data, isGreen, x, y, w, h, slotHotkeyIndex)
 
 		local innateMarkerData = B3Spell_CreateInnateMarker(B3Spell_ShouldInnateMarkerBeEnabled(data), x, y)
 
+		local slotHotkeyLabel
+		if slotHotkeyIndex and B3Spell_ShouldShowSlotHotkeyLabels() then
+			local slotHotkeyName = B3Spell_SlotHotkeyPosToName[slotHotkeyIndex]
+			if slotHotkeyName and slotHotkeyName ~= "" then
+				slotHotkeyLabel = B3Spell_CreateSlotHotkeyText(slotHotkeyName, x, y)
+			end
+		end
+
 		actionInstance = B3Spell_CreateInstance("B3Spell_Menu", "B3Spell_Menu_TEMPLATE_Action", x, y, w, h)
 		actionInstance.enabled = true
 		actionInstance.spellData = data
@@ -1393,13 +1401,7 @@ function B3Spell_CreateSpell(data, isGreen, x, y, w, h, slotHotkeyIndex)
 		actionInstance.slotHotkeyY = y
 		actionInstance.slotHotkeyW = w
 		actionInstance.slotHotkeyH = h
-
-		if slotHotkeyIndex and B3Spell_ShouldShowSlotHotkeyLabels() then
-			local slotHotkeyName = B3Spell_SlotHotkeyPosToName[slotHotkeyIndex]
-			if slotHotkeyName and slotHotkeyName ~= "" then
-				actionInstance.slotHotkeyLabel = B3Spell_CreateSlotHotkeyText(slotHotkeyName, x, y)
-			end
-		end
+		actionInstance.slotHotkeyLabel = slotHotkeyLabel
 	else
 		-- Inline header
 

@@ -214,6 +214,7 @@ menu
 			text color lua "B3Spell_Menu_TEMPLATE_Text_Color()"
 			text shadow 1
 			text useFontZoom 0
+			ignoreEvents
 		}
 		name "B3Spell_Menu_TEMPLATE_Text"
 	}
@@ -228,6 +229,7 @@ menu
 			text color lua "B3Spell_Menu_TEMPLATE_Hint_Color()"
 			text shadow 1
 			text useFontZoom 0
+			ignoreEvents
 		}
 		name "B3Spell_Menu_TEMPLATE_Hint"
 	}

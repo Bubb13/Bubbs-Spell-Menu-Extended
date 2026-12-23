@@ -438,6 +438,7 @@ function B3Spell_InitializeSlots(optimizeSlotSize)
 	B3Spell_FillSlotRowInfo()
 
 	local longestSlotCount = B3Spell_GetLongestSlotCount()
+	local slotsRenderWidth = longestSlotCount * (B3Spell_SlotSize + B3Spell_SlotsGapX) - B3Spell_SlotsGapX
 
 	-- Calculate slotsRenderXOffset
 	local slotsRenderXOffset = nil
@@ -445,8 +446,7 @@ function B3Spell_InitializeSlots(optimizeSlotSize)
 		slotsRenderXOffset = B3Spell_SlotsAreaX
 	else
 		local horizontalAvailableSpace = B3Spell_GetAvailableHorizontalSpace()
-		local horizontalAreaUsed = longestSlotCount * (B3Spell_SlotSize + B3Spell_SlotsGapX) - B3Spell_SlotsGapX
-		local horizontalMarginSpace = horizontalAvailableSpace - horizontalAreaUsed
+		local horizontalMarginSpace = horizontalAvailableSpace - slotsRenderWidth
 		if B3Spell_HorizontalAlignment == 1 then
 			slotsRenderXOffset = B3Spell_SlotsAreaX + (horizontalMarginSpace / 2)
 		else
@@ -466,6 +466,8 @@ function B3Spell_InitializeSlots(optimizeSlotSize)
 			currentYOffset = math.max(B3Spell_GetMinY(), B3Spell_SlotsAreaY) + verticalMarginSpace
 		end
 	end
+
+	local slotsRenderYOffset = currentYOffset
 
 	-- Destroy all the slots I've already spawned
 	B3Spell_DestroyInstances("B3Spell_Menu")
@@ -666,25 +668,33 @@ function B3Spell_InitializeSlots(optimizeSlotSize)
 	-- Creating the options button as a template so that it renders above the slots. If the user is careless they can cover the options
 	-- button by moving the slots area when the control bar is disabled, (which allows the slots to be placed near the top of the screen).
 
+	local slotsRenderRight = slotsRenderXOffset + slotsRenderWidth
+	local slotsAreaRight = B3Spell_SlotsAreaX + B3Spell_SlotsAreaW
+	local getOptionsButtonX = function(buttonWidth)
+		return math.max(slotsRenderXOffset, math.min(slotsRenderRight + 4, slotsAreaRight - buttonWidth))
+	end
+
 	-- Infinity UI++ uses own options button
 	if not RgUISkin then
-		B3Spell_CreateInstance("B3Spell_Menu", "B3Spell_Menu_TEMPLATE_OptionsButton", Infinity_GetScreenSize() - B3Spell_SidebarWidth - 74, 0, 72, 55)
+		B3Spell_CreateInstance("B3Spell_Menu", "B3Spell_Menu_TEMPLATE_OptionsButton", getOptionsButtonX(72), slotsRenderYOffset, 72, 55)
 	else
-		local w, h = Infinity_GetScreenSize()
 		if B3Spell_AlwaysOpen == 0 then
 			if RgIsModernHud == 1 then
-				B3Spell_CreateInstance("B3Spell_Menu", "B3Spell_Menu_TEMPLATE_OptionsButton", w - 35, 0, 30, 30)
+				B3Spell_CreateInstance("B3Spell_Menu", "B3Spell_Menu_TEMPLATE_OptionsButton", getOptionsButtonX(30), slotsRenderYOffset, 30, 30)
 			else
 				if RgUISkin == 0 then
-					B3Spell_CreateInstance("B3Spell_Menu", "B3Spell_Menu_TEMPLATE_OptionsButton", w - 38, h - 34, 20, 20)
+					B3Spell_CreateInstance("B3Spell_Menu", "B3Spell_Menu_TEMPLATE_OptionsButton", getOptionsButtonX(20), slotsRenderYOffset, 20, 20)
 				elseif RgUISkin == 1 then
-					B3Spell_CreateInstance("B3Spell_Menu", "B3Spell_Menu_TEMPLATE_OptionsButton", w - 37, h - 39, 20, 20)
+					B3Spell_CreateInstance("B3Spell_Menu", "B3Spell_Menu_TEMPLATE_OptionsButton", getOptionsButtonX(20), slotsRenderYOffset, 20, 20)
 				elseif RgUISkin == 2 then
-					B3Spell_CreateInstance("B3Spell_Menu", "B3Spell_Menu_TEMPLATE_OptionsButton", w - 35, h - 31, 20, 20)
+					B3Spell_CreateInstance("B3Spell_Menu", "B3Spell_Menu_TEMPLATE_OptionsButton", getOptionsButtonX(20), slotsRenderYOffset, 20, 20)
 				elseif RgUISkin == 3 then
-					B3Spell_CreateInstance("B3Spell_Menu", "B3Spell_Menu_TEMPLATE_OptionsButton", w - 38, h - 26, 20, 20)
+					B3Spell_CreateInstance("B3Spell_Menu", "B3Spell_Menu_TEMPLATE_OptionsButton", getOptionsButtonX(20), slotsRenderYOffset, 20, 20)
 				end
 			end
+		else
+			-- Always Open 下 B3Spell_Menu 常驻，仍在菜单里创建自己的齿轮按钮（贴着法术格右侧，与首行顶部对齐），不依赖 InfinityUI 的 UI.MENU 按钮
+			B3Spell_CreateInstance("B3Spell_Menu", "B3Spell_Menu_TEMPLATE_OptionsButton", getOptionsButtonX(30), slotsRenderYOffset, 30, 30)
 		end
 	end
 

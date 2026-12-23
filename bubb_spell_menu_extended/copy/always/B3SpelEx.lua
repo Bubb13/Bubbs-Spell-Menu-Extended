@@ -506,6 +506,7 @@ function B3Spell_OnGameDestroyed()
 	-- they don't confuse the spell menu on next loaded save
 	B3Spell_SpriteID = nil
 	B3Spell_Mode = B3Spell_GetDefaultMode()
+	B3Spell_ClearSpellListCache()
 end
 EEex_GameState_AddDestroyedListener(B3Spell_OnGameDestroyed)
 
@@ -758,12 +759,110 @@ end
 -- Filling B3Spell_SpellListInfo / B3Spell_SpellResrefToData / B3Spell_KeyToSpellData / B3Spell_FilteredSpellListInfo --
 ------------------------------------------------------------------------------------------------------------------------
 
+B3Spell_SpellListCache = {}
+B3Spell_SpellListCacheTTL = 60000
+B3Spell_SpellListCacheMaxEntries = 64
+
+function B3Spell_ClearSpellListCache()
+	B3Spell_SpellListCache = {}
+end
+
+local function B3Spell_GetSpellListCacheKey(sprite, mode)
+	return tostring(sprite.m_id) .. ":" .. tostring(mode) .. ":" .. (B3Spell_CheatMode and "1" or "0")
+end
+
+local function B3Spell_GetSpellListFingerprint(sprite, mode)
+	local parts = {}
+	local addButtons = function(quickButtons, actualModeType, quickButtonType)
+		EEex_Utility_IterateCPtrList(quickButtons, function(m_CButtonData)
+			parts[#parts + 1] = table.concat({
+				tostring(quickButtonType or ""),
+				tostring(actualModeType or ""),
+				tostring(m_CButtonData.m_abilityId.m_res:get()),
+				tostring(m_CButtonData.m_abilityId.m_abilityNum),
+				tostring(m_CButtonData.m_count),
+				tostring(m_CButtonData.m_bDisabled),
+				tostring(m_CButtonData.m_name),
+				tostring(m_CButtonData.m_icon:get()),
+			}, "|")
+		end)
+	end
+	if mode == B3Spell_Modes.Normal then
+		addButtons(sprite:GetQuickButtons(2, 0), B3Spell_Modes.Normal, 2)
+	elseif mode == B3Spell_Modes.Innate then
+		addButtons(sprite:GetQuickButtons(4, 0), B3Spell_Modes.Innate, 4)
+	elseif mode == B3Spell_Modes.Quick then
+		addButtons(sprite:GetQuickButtons(2, 0), B3Spell_Modes.Quick, 2)
+		addButtons(sprite:GetQuickButtons(4, 0), B3Spell_Modes.Quick, 4)
+	elseif mode == B3Spell_Modes.Opcode214 then
+		addButtons(sprite:GetInternalButtonList(), B3Spell_Modes.Opcode214, 0)
+	elseif mode == B3Spell_Modes.Monolithic then
+		addButtons(sprite:GetQuickButtons(2, 0), B3Spell_Modes.Normal, 2)
+		addButtons(sprite:GetQuickButtons(4, 0), B3Spell_Modes.Innate, 4)
+	end
+	if mode == B3Spell_Modes.Innate or mode == B3Spell_Modes.Monolithic then
+		local class = sprite:getClass()
+		parts[#parts + 1] = "class=" .. tostring(class)
+		if class == 15 then
+			parts[#parts + 1] = "thieving=" .. (B3Spell_IsThievingDisabled() and "1" or "0")
+		end
+	end
+	return table.concat(parts, ";")
+end
+
+local function B3Spell_PruneSpellListCache()
+	local count = 0
+	for _ in pairs(B3Spell_SpellListCache) do
+		count = count + 1
+	end
+	if count <= B3Spell_SpellListCacheMaxEntries then
+		return
+	end
+	local oldestKey = nil
+	local oldestUsed = nil
+	for key, entry in pairs(B3Spell_SpellListCache) do
+		local used = entry.lastUsed or 0
+		if not oldestUsed or used < oldestUsed then
+			oldestKey = key
+			oldestUsed = used
+		end
+	end
+	if oldestKey then
+		B3Spell_SpellListCache[oldestKey] = nil
+	end
+end
+
 -- Used in M_B3Spel.lua
 function B3Spell_FillSpellListInfo()
 	(B3Spell_CheatMode and B3Spell_CheatFillFunctions or B3Spell_FillFunctions)[B3Spell_Mode]()
 end
 
 function B3Spell_FillFromMemorized()
+
+	local sprite = EEex_GameObject_GetSelected()
+	if not sprite:isSprite() then
+		error("[B3Spell_FillSpellListInfo] (ASSERT) Invalid actorID")
+		return
+	end
+
+	local mode = B3Spell_Mode
+	local cacheKey = B3Spell_GetSpellListCacheKey(sprite, mode)
+	local fingerprint = B3Spell_GetSpellListFingerprint(sprite, mode)
+	local now = Infinity_GetClockTicks()
+	local cached = B3Spell_SpellListCache[cacheKey]
+	if cached and cached.fingerprint == fingerprint
+		and (now - cached.timestamp) < B3Spell_SpellListCacheTTL
+	then
+		B3Spell_SpellListInfo = cached.spellListInfo
+		B3Spell_SpellResrefToData = cached.spellResrefToData
+		B3Spell_KeyToSpellData = cached.keyToSpellData
+		B3Spell_FilteredSpellListInfo = cached.spellListInfo
+		for _, resrefData in pairs(B3Spell_SpellResrefToData) do
+			resrefData.iconData = nil
+		end
+		cached.lastUsed = now
+		return
+	end
 
 	B3Spell_SpellListInfo = {}
 	B3Spell_SpellResrefToData = {}
@@ -779,12 +878,6 @@ function B3Spell_FillFromMemorized()
 	--     ["spellName"]          = The spell's true name,
 	--     ["spellResref"]        = The spell's resref,
 	--     ["spellType"]          = The spell's type: Special (0), Wizard (1), Priest (2), Psionic (3), Innate (4), Bard song (5)
-
-	local sprite = EEex_GameObject_GetSelected()
-	if not sprite:isSprite() then
-		error("[B3Spell_FillSpellListInfo] (ASSERT) Invalid actorID")
-		return
-	end
 
 	local spellNameToKey = B3Spell_CacheSpellNameToKeyBindings()
 
@@ -1010,6 +1103,16 @@ function B3Spell_FillFromMemorized()
 
 	B3Spell_FilteredSpellListInfo = B3Spell_SpellListInfo
 	B3Spell_SortFilteredSpellListInfo()
+
+	B3Spell_SpellListCache[cacheKey] = {
+		fingerprint = fingerprint,
+		timestamp = Infinity_GetClockTicks(),
+		lastUsed = now,
+		spellListInfo = B3Spell_SpellListInfo,
+		spellResrefToData = B3Spell_SpellResrefToData,
+		keyToSpellData = B3Spell_KeyToSpellData,
+	}
+	B3Spell_PruneSpellListCache()
 end
 
 -----------

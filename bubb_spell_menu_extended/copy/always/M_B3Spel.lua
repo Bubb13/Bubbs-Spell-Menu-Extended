@@ -693,7 +693,7 @@ function B3Spell_InitializeSlots(optimizeSlotSize)
 				end
 			end
 		else
-			-- Always Open 下 B3Spell_Menu 常驻，仍在菜单里创建自己的齿轮按钮（贴着法术格右侧，与首行顶部对齐），不依赖 InfinityUI 的 UI.MENU 按钮
+			-- With Always Open, B3Spell_Menu is always present, so create our own options button in the menu (to the right of the spell slots, aligned with the top of the first row) instead of relying on InfinityUI's UI.MENU buttons
 			B3Spell_CreateInstance("B3Spell_Menu", "B3Spell_Menu_TEMPLATE_OptionsButton", getOptionsButtonX(30), slotsRenderYOffset, 30, 30)
 		end
 	end

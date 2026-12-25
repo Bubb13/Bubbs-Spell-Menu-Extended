@@ -27,7 +27,7 @@ function B3Spell_CreateInstance(menuName, templateName, x, y, w, h)
 
 	local uiItem = EEex_Menu_InjectTemplateInstance(menuName, templateName, newID, x, y, w, h)
 
-	local instanceEntry = {["id"] = newID, ["uiItem"] = uiItem}
+	local instanceEntry = {["id"] = newID, ["uiItem"] = uiItem, ["x"] = x, ["y"] = y, ["w"] = w, ["h"] = h}
 	entry.instanceData[newID] = instanceEntry
 
 	return instanceEntry
@@ -150,12 +150,16 @@ B3Spell_MonolithicDisplaySortMode     = Infinity_GetINIValue('Bubbs Spell Menu E
 B3Spell_MoveSlotHeadersToTheRight     = Infinity_GetINIValue('Bubbs Spell Menu Extended', 'Move Slot Headers To The Right',                                                 0 )
 B3Spell_PreferredSlotSize             = Infinity_GetINIValue('Bubbs Spell Menu Extended', 'Preferred Slot Size',                                  B3Spell_SlotSizeHardMaximum )
 B3Spell_ShowKeyBindings               = Infinity_GetINIValue('Bubbs Spell Menu Extended', 'Show Key Bindings',                                                              1 )
+B3Spell_ShowSlotHotkeys               = Infinity_GetINIValue('Bubbs Spell Menu Extended', 'Show Slot Hotkeys',                                                              1 )
+B3Spell_SlotHotkeys                   = Infinity_GetINIValue('Bubbs Spell Menu Extended', 'Slot Hotkeys',                                                                   1 )
 B3Spell_SlotsAreaX                    = Infinity_GetINIValue('Bubbs Spell Menu Extended', 'Slots Area X',                                                                  -1 )
 B3Spell_SlotsAreaY                    = Infinity_GetINIValue('Bubbs Spell Menu Extended', 'Slots Area Y',                                                                  -1 )
 B3Spell_SlotsAreaW                    = Infinity_GetINIValue('Bubbs Spell Menu Extended', 'Slots Area W',                                                                  -1 )
 B3Spell_SlotsAreaH                    = Infinity_GetINIValue('Bubbs Spell Menu Extended', 'Slots Area H',                                                                  -1 )
 -- 0 = Top, 1 = Center, 2 = Bottom
 B3Spell_VerticalAlignment             = Infinity_GetINIValue('Bubbs Spell Menu Extended', 'Vertical Alignment',                                                             1 )
+
+B3Spell_InitSlotHotkeys()
 
 function B3Spell_SetPreferredSlotSize(newVal)
 	B3Spell_PreferredSlotSize = newVal
@@ -434,6 +438,7 @@ function B3Spell_InitializeSlots(optimizeSlotSize)
 	B3Spell_FillSlotRowInfo()
 
 	local longestSlotCount = B3Spell_GetLongestSlotCount()
+	local slotsRenderWidth = longestSlotCount * (B3Spell_SlotSize + B3Spell_SlotsGapX) - B3Spell_SlotsGapX
 
 	-- Calculate slotsRenderXOffset
 	local slotsRenderXOffset = nil
@@ -441,8 +446,7 @@ function B3Spell_InitializeSlots(optimizeSlotSize)
 		slotsRenderXOffset = B3Spell_SlotsAreaX
 	else
 		local horizontalAvailableSpace = B3Spell_GetAvailableHorizontalSpace()
-		local horizontalAreaUsed = longestSlotCount * (B3Spell_SlotSize + B3Spell_SlotsGapX) - B3Spell_SlotsGapX
-		local horizontalMarginSpace = horizontalAvailableSpace - horizontalAreaUsed
+		local horizontalMarginSpace = horizontalAvailableSpace - slotsRenderWidth
 		if B3Spell_HorizontalAlignment == 1 then
 			slotsRenderXOffset = B3Spell_SlotsAreaX + (horizontalMarginSpace / 2)
 		else
@@ -463,8 +467,11 @@ function B3Spell_InitializeSlots(optimizeSlotSize)
 		end
 	end
 
+	local slotsRenderYOffset = currentYOffset
+
 	-- Destroy all the slots I've already spawned
 	B3Spell_DestroyInstances("B3Spell_Menu")
+	B3Spell_SlotHotkeyBindHintID = nil
 
 	if B3Spell_DisableControlBar == 0 then
 		B3Spell_CreateNamedSlotBamButton("B3Spell_Menu_FilterSlotsMage",   "GUIBTACT", 68, B3Spell_Tooltip_Mage_Spells,   B3Spell_Menu_FilterSlotsMage_Action,   0, 0, 52, 52)
@@ -556,6 +563,7 @@ function B3Spell_InitializeSlots(optimizeSlotSize)
 	local numSequence = B3Spell_GetNumSequence()
 
 	local slotRowCount = #B3Spell_SlotRowInfo
+	local slotHotkeyPos = 0
 
 	for row = 1, slotRowCount, 1 do
 
@@ -611,16 +619,22 @@ function B3Spell_InitializeSlots(optimizeSlotSize)
 
 				local data = B3Spell_GetDataForSlot(row, column)
 
+				local slotHotkeyIndex = nil
+				if data.spellModeType then
+					slotHotkeyPos = slotHotkeyPos + 1
+					slotHotkeyIndex = slotHotkeyPos
+				end
+
 				-- Initialize the visible spell resrefs associated with the row
 				table.insert(slotRowInfo.visibleSpellResrefs, data.spellResref)
 
 				if not foundGreen and not data.spellDisabled then
-					local slotData = B3Spell_CreateSpell(data, true, currentXOffset, currentYOffset, B3Spell_SlotSize, B3Spell_SlotSize)
+					local slotData = B3Spell_CreateSpell(data, true, currentXOffset, currentYOffset, B3Spell_SlotSize, B3Spell_SlotSize, slotHotkeyIndex)
 					slotRowInfo.slotInstances[column] = slotData
 					B3Spell_QuickSpellData = data
 					foundGreen = true
 				else
-					local slotData = B3Spell_CreateSpell(data, false, currentXOffset, currentYOffset, B3Spell_SlotSize, B3Spell_SlotSize)
+					local slotData = B3Spell_CreateSpell(data, false, currentXOffset, currentYOffset, B3Spell_SlotSize, B3Spell_SlotSize, slotHotkeyIndex)
 					slotRowInfo.slotInstances[column] = slotData
 				end
 				currentXOffset = currentXOffset + B3Spell_SlotSize + B3Spell_SlotsGapX
@@ -654,25 +668,40 @@ function B3Spell_InitializeSlots(optimizeSlotSize)
 	-- Creating the options button as a template so that it renders above the slots. If the user is careless they can cover the options
 	-- button by moving the slots area when the control bar is disabled, (which allows the slots to be placed near the top of the screen).
 
+	local slotsRenderRight = slotsRenderXOffset + slotsRenderWidth
+	local slotsAreaRight = B3Spell_SlotsAreaX + B3Spell_SlotsAreaW
+	local getOptionsButtonX = function(buttonWidth)
+		return math.max(slotsRenderXOffset, math.min(slotsRenderRight + 4, slotsAreaRight - buttonWidth))
+	end
+
 	-- Infinity UI++ uses own options button
 	if not RgUISkin then
-		B3Spell_CreateInstance("B3Spell_Menu", "B3Spell_Menu_TEMPLATE_OptionsButton", Infinity_GetScreenSize() - B3Spell_SidebarWidth - 74, 0, 72, 55)
+		B3Spell_CreateInstance("B3Spell_Menu", "B3Spell_Menu_TEMPLATE_OptionsButton", getOptionsButtonX(72), slotsRenderYOffset, 72, 55)
 	else
-		local w, h = Infinity_GetScreenSize()
 		if B3Spell_AlwaysOpen == 0 then
 			if RgIsModernHud == 1 then
-				B3Spell_CreateInstance("B3Spell_Menu", "B3Spell_Menu_TEMPLATE_OptionsButton", w - 35, 0, 30, 30)
+				B3Spell_CreateInstance("B3Spell_Menu", "B3Spell_Menu_TEMPLATE_OptionsButton", getOptionsButtonX(30), slotsRenderYOffset, 30, 30)
 			else
 				if RgUISkin == 0 then
-					B3Spell_CreateInstance("B3Spell_Menu", "B3Spell_Menu_TEMPLATE_OptionsButton", w - 38, h - 34, 20, 20)
+					B3Spell_CreateInstance("B3Spell_Menu", "B3Spell_Menu_TEMPLATE_OptionsButton", getOptionsButtonX(20), slotsRenderYOffset, 20, 20)
 				elseif RgUISkin == 1 then
-					B3Spell_CreateInstance("B3Spell_Menu", "B3Spell_Menu_TEMPLATE_OptionsButton", w - 37, h - 39, 20, 20)
+					B3Spell_CreateInstance("B3Spell_Menu", "B3Spell_Menu_TEMPLATE_OptionsButton", getOptionsButtonX(20), slotsRenderYOffset, 20, 20)
 				elseif RgUISkin == 2 then
-					B3Spell_CreateInstance("B3Spell_Menu", "B3Spell_Menu_TEMPLATE_OptionsButton", w - 35, h - 31, 20, 20)
+					B3Spell_CreateInstance("B3Spell_Menu", "B3Spell_Menu_TEMPLATE_OptionsButton", getOptionsButtonX(20), slotsRenderYOffset, 20, 20)
 				elseif RgUISkin == 3 then
-					B3Spell_CreateInstance("B3Spell_Menu", "B3Spell_Menu_TEMPLATE_OptionsButton", w - 38, h - 26, 20, 20)
+					B3Spell_CreateInstance("B3Spell_Menu", "B3Spell_Menu_TEMPLATE_OptionsButton", getOptionsButtonX(20), slotsRenderYOffset, 20, 20)
 				end
 			end
+		else
+			-- With Always Open, B3Spell_Menu is always present, so create our own options button in the menu (to the right of the spell slots, aligned with the top of the first row) instead of relying on InfinityUI's UI.MENU buttons
+			B3Spell_CreateInstance("B3Spell_Menu", "B3Spell_Menu_TEMPLATE_OptionsButton", getOptionsButtonX(30), slotsRenderYOffset, 30, 30)
+		end
+	end
+
+	if B3Spell_SlotHotkeyBindMode then
+		B3Spell_CreateSlotHotkeyBindHint()
+		if Infinity_TextEditHasFocus() ~= 0 then
+			Infinity_FocusTextEdit()
 		end
 	end
 end
@@ -1192,17 +1221,112 @@ function B3Spell_CreateBam(enabled, bam, sequence, frame, x, y, w, h)
 	return instanceData
 end
 
-function B3Spell_CreateKeyBindingText(text, x, y)
+B3Spell_SlotLabelMetricsCache = {}
+
+function B3Spell_GetSlotLabelMetrics(text)
+	local _, screenHeight = Infinity_GetScreenSize()
+	local cacheKey = B3Spell_SlotSize .. "\0" .. screenHeight .. "\0" .. text
+	local cached = B3Spell_SlotLabelMetricsCache[cacheKey]
+	if cached then
+		return cached[1], cached[2]
+	end
 	local textW, textH
 	local pointSize = 1
 	repeat
 		textW, textH = B3Spell_GetTextWidthHeight("MODESTOM", pointSize, text.." ") -- space for wrapping to get width
 		pointSize = pointSize + 1
 	until textH >= B3Spell_SlotSize * 1/2
+	B3Spell_SlotLabelMetricsCache[cacheKey] = { textW, textH }
+	return textW, textH
+end
+
+function B3Spell_CreateKeyBindingText(text, x, y)
+	local textW, textH = B3Spell_GetSlotLabelMetrics(text)
 	local instanceData = B3Spell_CreateInstance("B3Spell_Menu", "B3Spell_Menu_TEMPLATE_Text", x + B3Spell_SlotSize * 5/52, y + B3Spell_SlotSize * 2/52, textW, textH)
 	instanceData.text = text
 	instanceData.color = 0x00FF00
 	return instanceData
+end
+
+function B3Spell_CreateSlotHotkeyText(text, x, y)
+	local textW, textH = B3Spell_GetSlotLabelMetrics(text)
+	local instanceData = B3Spell_CreateInstance("B3Spell_Menu", "B3Spell_Menu_TEMPLATE_Text", x + B3Spell_SlotSize * 5/52, y + B3Spell_SlotSize - textH - B3Spell_SlotSize * 2/52, textW, textH)
+	instanceData.text = text
+	instanceData.color = 0xFFFF00
+	return instanceData
+end
+
+function B3Spell_ShouldShowSlotHotkeyLabels()
+	return B3Spell_SlotHotkeyBindMode or (B3Spell_SlotHotkeys == 1 and B3Spell_ShowSlotHotkeys == 1)
+end
+
+function B3Spell_SyncSlotHotkeyLabels()
+	if not B3Spell_SlotRowInfo then return end
+	local show = B3Spell_ShouldShowSlotHotkeyLabels()
+	local pos = 0
+	for row = 1, #B3Spell_SlotRowInfo do
+		local slotInstances = B3Spell_SlotRowInfo[row].slotInstances
+		for _, actionData in ipairs(slotInstances) do
+			if actionData.spellData then
+				pos = pos + 1
+				local text = show and (B3Spell_SlotHotkeyPosToName[pos] or "") or ""
+				if text ~= "" then
+					if actionData.slotHotkeyLabel then
+						actionData.slotHotkeyLabel.text = text
+					elseif actionData.slotHotkeyX then
+						actionData.slotHotkeyLabel = B3Spell_CreateSlotHotkeyText(text, actionData.slotHotkeyX, actionData.slotHotkeyY)
+					end
+				elseif actionData.slotHotkeyLabel then
+					actionData.slotHotkeyLabel.text = ""
+				end
+			end
+		end
+	end
+end
+
+function B3Spell_DestroySlotHotkeyBindHint()
+	local hintID = B3Spell_SlotHotkeyBindHintID
+	if not hintID then return end
+	B3Spell_SlotHotkeyBindHintID = nil
+	local menuEntry = B3Spell_InstanceIDs["B3Spell_Menu"]
+	local entry = menuEntry and menuEntry["B3Spell_Menu_TEMPLATE_Hint"]
+	if entry and entry.instanceData[hintID] then
+		entry.instanceData[hintID] = nil
+		pcall(EEex_Menu_DestroyInjectedTemplate, "B3Spell_Menu", "B3Spell_Menu_TEMPLATE_Hint", hintID)
+	end
+end
+
+function B3Spell_CreateSlotHotkeyBindHint()
+	if not B3Spell_SlotHotkeyBindMode or B3Spell_SlotHotkeyBindHintID then return end
+	local text = B3Spell_Tooltip_Slot_Hotkeys_Bind_Hint or ""
+	if text == "" then return end
+	local screenW = Infinity_GetScreenSize()
+	local font = styles["normal"].font
+	local fontPoint = styles["normal"].point
+	local textW, textH = B3Spell_GetTextWidthHeight(font, fontPoint, text)
+	if not textW or textW <= 0 or not textH or textH <= 0 then return end
+	local y = (B3Spell_DisableControlBar == 0) and 56 or 10
+	local instanceData = B3Spell_CreateInstance("B3Spell_Menu", "B3Spell_Menu_TEMPLATE_Hint", (screenW - textW) / 2, y, textW, textH)
+	instanceData.text = text
+	instanceData.color = 0xFFFF00
+	B3Spell_SlotHotkeyBindHintID = instanceData.id
+end
+
+function B3Spell_EnterSlotHotkeyBindMode()
+	B3Spell_SlotHotkeyBindMode = true
+	B3Spell_AutoFocusSearchBarTick = -1
+	if Infinity_TextEditHasFocus() ~= 0 then
+		Infinity_FocusTextEdit()
+	end
+	B3Spell_CreateSlotHotkeyBindHint()
+	B3Spell_SyncSlotHotkeyLabels()
+end
+
+function B3Spell_ExitSlotHotkeyBindMode()
+	if not B3Spell_SlotHotkeyBindMode then return end
+	B3Spell_SlotHotkeyBindMode = false
+	B3Spell_DestroySlotHotkeyBindHint()
+	B3Spell_SyncSlotHotkeyLabels()
 end
 
 function B3Spell_CreateInnateMarker(enabled, x, y)
@@ -1259,7 +1383,7 @@ function B3Spell_ShouldInnateMarkerBeEnabled(spellData)
 		and spellData.spellQuickButtonType == 4
 end
 
-function B3Spell_CreateSpell(data, isGreen, x, y, w, h)
+function B3Spell_CreateSpell(data, isGreen, x, y, w, h, slotHotkeyIndex)
 
 	local actionInstance
 
@@ -1270,11 +1394,19 @@ function B3Spell_CreateSpell(data, isGreen, x, y, w, h)
 		local iconData = B3Spell_CreateIcon(true, data.spellIcon, data.spellCastableCount, data.spellDisabled, x, y, w, h)
 		B3Spell_SpellResrefToData[data.spellResref].iconData = iconData
 
-		if B3Spell_ShowKeyBindings == 1 then
+		if B3Spell_ShowKeyBindings == 1 and data.spellKeyBindingName and data.spellKeyBindingName ~= "" then
 			B3Spell_CreateKeyBindingText(data.spellKeyBindingName, x, y)
 		end
 
 		local innateMarkerData = B3Spell_CreateInnateMarker(B3Spell_ShouldInnateMarkerBeEnabled(data), x, y)
+
+		local slotHotkeyLabel
+		if slotHotkeyIndex and B3Spell_ShouldShowSlotHotkeyLabels() then
+			local slotHotkeyName = B3Spell_SlotHotkeyPosToName[slotHotkeyIndex]
+			if slotHotkeyName and slotHotkeyName ~= "" then
+				slotHotkeyLabel = B3Spell_CreateSlotHotkeyText(slotHotkeyName, x, y)
+			end
+		end
 
 		actionInstance = B3Spell_CreateInstance("B3Spell_Menu", "B3Spell_Menu_TEMPLATE_Action", x, y, w, h)
 		actionInstance.enabled = true
@@ -1283,6 +1415,12 @@ function B3Spell_CreateSpell(data, isGreen, x, y, w, h)
 		actionInstance.pairedIconID = iconData.id
 		actionInstance.pairedInnateMarkerID = innateMarkerData.id
 		actionInstance.isGreen = isGreen
+		actionInstance.slotHotkeyIndex = slotHotkeyIndex
+		actionInstance.slotHotkeyX = x
+		actionInstance.slotHotkeyY = y
+		actionInstance.slotHotkeyW = w
+		actionInstance.slotHotkeyH = h
+		actionInstance.slotHotkeyLabel = slotHotkeyLabel
 	else
 		-- Inline header
 
@@ -1420,9 +1558,17 @@ function B3Spell_Menu_OnOpen()
 	B3Spell_SearchEdit = ''
 
 	B3Spell_RefreshMenu()
+
+	if B3Spell_SlotHotkeyBindModePending then
+		B3Spell_SlotHotkeyBindModePending = false
+		B3Spell_EnterSlotHotkeyBindMode()
+	end
 end
 
 function B3Spell_Menu_OnClose()
+
+	B3Spell_SlotHotkeyBindMode = false
+	B3Spell_SlotHotkeyBindModePending = false
 
 	if B3Spell_SlotsSuppressOnClose then
 		return
@@ -1447,12 +1593,14 @@ function B3Spell_Menu_Modal()
 end
 
 function B3Spell_Menu_FocusSearchBar()
+	if B3Spell_SlotHotkeyBindMode then return end
 	if B3Spell_DisableSearchBar == 0 then
 		Infinity_FocusTextEdit('B3Spell_Menu_Search')
 	end
 end
 
 function B3Spell_Menu_AttemptFocusSearchBar()
+	if B3Spell_SlotHotkeyBindMode then return end
 	if B3Spell_AutoFocusSearchBarTick == -1 and not B3Spell_IsCaptureActive() then
 		B3Spell_AutoFocusSearchBarTick = 0
 	end
@@ -1530,7 +1678,7 @@ end
 -----------------------------------
 
 function B3Spell_Menu_SearchBackground_Enabled()
-	return B3Spell_DisableSearchBar == 0
+	return B3Spell_DisableSearchBar == 0 and not B3Spell_SlotHotkeyBindMode
 end
 
 function B3Spell_Menu_SearchBackground_Sequence()
@@ -1547,7 +1695,7 @@ end
 -------------------------
 
 function B3Spell_Menu_Search_Enabled()
-	return B3Spell_DisableSearchBar == 0
+	return B3Spell_DisableSearchBar == 0 and not B3Spell_SlotHotkeyBindMode
 end
 
 function B3Spell_Menu_Search_Action()
@@ -1654,14 +1802,24 @@ end
 ----------------------------------
 
 function B3Spell_Menu_TEMPLATE_Action_Action()
-	local spellData = B3Spell_InstanceIDs["B3Spell_Menu"]["B3Spell_Menu_TEMPLATE_Action"].instanceData[instanceId].spellData
+	local actionData = B3Spell_InstanceIDs["B3Spell_Menu"]["B3Spell_Menu_TEMPLATE_Action"].instanceData[instanceId]
+	if B3Spell_SlotHotkeyBindMode then return end
+	local spellData = actionData.spellData
 	if spellData.spellDisabled then return end
 	B3Spell_CastSpellData(spellData)
 end
 
 function B3Spell_Menu_TEMPLATE_Action_ActionAlt()
 
-	local spellData = B3Spell_InstanceIDs["B3Spell_Menu"]["B3Spell_Menu_TEMPLATE_Action"].instanceData[instanceId].spellData
+	local actionData = B3Spell_InstanceIDs["B3Spell_Menu"]["B3Spell_Menu_TEMPLATE_Action"].instanceData[instanceId]
+	if B3Spell_SlotHotkeyBindMode then
+		if actionData.slotHotkeyIndex then
+			B3Spell_SlotHotkeyUnbind(actionData.slotHotkeyIndex)
+		end
+		return
+	end
+
+	local spellData = actionData.spellData
 	local castIcon = spellData.spellIcon
 	local icon = castIcon:sub(1, #castIcon - 1).."B"
 
@@ -1694,6 +1852,18 @@ end
 
 function B3Spell_Menu_TEMPLATE_Text_Color()
 	return B3Spell_InstanceIDs["B3Spell_Menu"]["B3Spell_Menu_TEMPLATE_Text"].instanceData[instanceId].color
+end
+
+-------------------------------------
+-- B3Spell_Menu_TEMPLATE_Hint --
+-------------------------------------
+
+function B3Spell_Menu_TEMPLATE_Hint_Text()
+	return B3Spell_InstanceIDs["B3Spell_Menu"]["B3Spell_Menu_TEMPLATE_Hint"].instanceData[instanceId].text
+end
+
+function B3Spell_Menu_TEMPLATE_Hint_Color()
+	return B3Spell_InstanceIDs["B3Spell_Menu"]["B3Spell_Menu_TEMPLATE_Hint"].instanceData[instanceId].color
 end
 
 -------------------------------
@@ -1929,6 +2099,31 @@ B3Spell_Options = {
 			["get"] = function() return B3Spell_ShowKeyBindings end,
 			["write"] = function() Infinity_SetINIValue('Bubbs Spell Menu Extended', 'Show Key Bindings', B3Spell_ShowKeyBindings) end,
 		},
+		{"SlotHotkeys", B3Spell_Tooltip_Slot_Hotkeys,
+			["set"] = function(newVal) B3Spell_SlotHotkeys = newVal end,
+			["get"] = function() return B3Spell_SlotHotkeys end,
+			["write"] = function() Infinity_SetINIValue('Bubbs Spell Menu Extended', 'Slot Hotkeys', B3Spell_SlotHotkeys) end,
+		},
+		{"ShowSlotHotkeys", B3Spell_Tooltip_Show_Slot_Hotkeys,
+			["set"] = function(newVal) B3Spell_ShowSlotHotkeys = newVal end,
+			["get"] = function() return B3Spell_ShowSlotHotkeys end,
+			["write"] = function() Infinity_SetINIValue('Bubbs Spell Menu Extended', 'Show Slot Hotkeys', B3Spell_ShowSlotHotkeys) end,
+		},
+		{"EditSlotHotkeys", B3Spell_Tooltip_Edit_Slot_Hotkeys,
+			["set"] = function(newVal)
+				if newVal == 1 then
+					B3Spell_SlotHotkeyBindModePending = true
+					Infinity_PopMenu('B3Spell_Menu_Options')
+				end
+			end,
+			["get"] = function() return 0 end,
+			["write"] = function()
+				local optionData = B3Spell_Options_Map["EditSlotHotkeys"]
+				if optionData then
+					optionData.toggleState = false
+				end
+			end,
+		},
 	},
 	{
 		{"AlwaysOpen", B3Spell_Tooltip_Overlay_Mode,
@@ -2080,12 +2275,21 @@ EEex_Utility_NewScope(function()
 	end
 end)
 
+B3Spell_TextWidthHeightCache = {}
+
 function B3Spell_GetTextWidthHeight(font, pointSize, text)
 
-	local effectivePoint = math.floor(EngineGlobals.g_pBaldurChitin.cVideo.pCurrentMode.nHeight * pointSize / CVidMode.SCREENHEIGHT)
+	local screenHeight = EngineGlobals.g_pBaldurChitin.cVideo.pCurrentMode.nHeight
+	local effectivePoint = math.floor(screenHeight * pointSize / CVidMode.SCREENHEIGHT)
 	if effectivePoint == 0 then
 		 -- This case causes Infinity_GetContentHeight() to crash (yes, really...)
 		return 0, 0
+	end
+
+	local cacheKey = font .. "\0" .. pointSize .. "\0" .. screenHeight .. "\0" .. text
+	local cached = B3Spell_TextWidthHeightCache[cacheKey]
+	if cached then
+		return cached[1], cached[2]
 	end
 
 	local oneLineHeight = Infinity_GetContentHeight(font, 0, "", pointSize, 0)
@@ -2095,6 +2299,7 @@ function B3Spell_GetTextWidthHeight(font, pointSize, text)
 		currentWidth = currentWidth + 1
 		currentHeight = Infinity_GetContentHeight(font, currentWidth, text, pointSize, 0)
 	until currentHeight <= oneLineHeight
+	B3Spell_TextWidthHeightCache[cacheKey] = { currentWidth, oneLineHeight }
 	return currentWidth, oneLineHeight
 end
 

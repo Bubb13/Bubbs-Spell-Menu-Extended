@@ -234,6 +234,10 @@ REQUIRE_PREDICATE (MOD_IS_INSTALLED ~EEex.tp2~ ~0~) ~EEex not installed.~
 	SPRINT B3Spell_Tooltip_MonolithicDisplayModePurelyAlphabetical @33
 	SPRINT B3Spell_Tooltip_Clear @34
 	SPRINT B3Spell_Tooltip_Keep_Portraits_Functional @35
+	SPRINT B3Spell_Tooltip_Slot_Hotkeys @36
+	SPRINT B3Spell_Tooltip_Show_Slot_Hotkeys @37
+	SPRINT B3Spell_Tooltip_Edit_Slot_Hotkeys @38
+	SPRINT B3Spell_Tooltip_Slot_Hotkeys_Bind_Hint @39
 	COPY ~bubb_spell_menu_extended/copy/always_evaluate~ ~override~ EVALUATE_BUFFER
 
 	COPY ~%bam_folder%~ ~override~

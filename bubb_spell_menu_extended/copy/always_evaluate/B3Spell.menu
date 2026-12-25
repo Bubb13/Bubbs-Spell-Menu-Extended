@@ -214,8 +214,24 @@ menu
 			text color lua "B3Spell_Menu_TEMPLATE_Text_Color()"
 			text shadow 1
 			text useFontZoom 0
+			ignoreEvents
 		}
 		name "B3Spell_Menu_TEMPLATE_Text"
+	}
+
+	template
+	{
+		label
+		{
+			enabled true
+			text lua "B3Spell_Menu_TEMPLATE_Hint_Text()"
+			text style "normal"
+			text color lua "B3Spell_Menu_TEMPLATE_Hint_Color()"
+			text shadow 1
+			text useFontZoom 0
+			ignoreEvents
+		}
+		name "B3Spell_Menu_TEMPLATE_Hint"
 	}
 }
 

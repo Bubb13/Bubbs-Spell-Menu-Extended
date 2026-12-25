@@ -17,6 +17,185 @@ B3Spell_CastSpellKey = ""
 B3Spell_CastInnateKey = ""
 B3Spell_ToggleSearchBarFocusKey = EEex_Key_GetFromName("Left Ctrl")
 
+--------------------------
+-- Slot Position Hotkeys --
+--------------------------
+
+B3Spell_SlotHotkeyCount = 11
+B3Spell_SlotHotkeyReservedKeys = {}
+B3Spell_SlotHotkeyPosToCode = {}
+B3Spell_SlotHotkeyPosToName = {}
+B3Spell_SlotHotkeyCodeToPos = {}
+B3Spell_SlotHotkeyBindMode = false
+B3Spell_SlotHotkeyBindModePending = false
+
+do
+	local reservedNames = {
+		"Escape",
+		"Left Ctrl", "Left Shift", "Left Alt", "Left Windows",
+		"Right Ctrl", "Right Shift", "Right Alt", "Right Windows",
+	}
+	for _, name in ipairs(reservedNames) do
+		local ok, code = pcall(EEex_Key_GetFromName, name)
+		if ok and code ~= nil then
+			B3Spell_SlotHotkeyReservedKeys[code] = true
+		end
+	end
+end
+
+B3Spell_SlotHotkeyEscapeCode = EEex_Key_GetFromName("Escape") or 27
+
+function B3Spell_SlotHotkeyIsFunctionKey(code)
+	return (code >= 0x4000003A and code <= 0x40000045)
+		or (code >= 0x40000068 and code <= 0x40000073)
+end
+
+function B3Spell_SlotHotkeyKeyName(code)
+	if type(code) == "number" and code >= 33 and code <= 126 then
+		return string.char(code)
+	end
+	local ok, name = pcall(EEex_Key_GetName, code)
+	if ok and type(name) == "string" and name ~= "" then
+		return name
+	end
+	return nil
+end
+
+function B3Spell_SlotHotkeyNormalizeRawName(raw)
+	if type(raw) ~= "string" then
+		return nil
+	end
+	raw = raw:match("^%s*(.-)%s*$")
+	if raw == "" or raw:lower() == "none" then
+		return nil
+	end
+	return raw
+end
+
+function B3Spell_InitSlotHotkeys()
+	B3Spell_SlotHotkeyPosToCode = {}
+	B3Spell_SlotHotkeyPosToName = {}
+	B3Spell_SlotHotkeyCodeToPos = {}
+	for pos = 1, B3Spell_SlotHotkeyCount do
+		local defaultName = "F"..pos
+		local rawName = defaultName
+		if Infinity_GetINIString then
+			local ok, value = pcall(Infinity_GetINIString, 'Bubbs Spell Menu Extended', 'Slot Hotkey '..pos, defaultName)
+			if ok and value ~= nil then
+				rawName = value
+			end
+		end
+		local name = B3Spell_SlotHotkeyNormalizeRawName(rawName)
+		if name then
+			local ok, code = pcall(EEex_Key_GetFromName, name)
+			if ok and code ~= nil and code ~= 0
+				and not B3Spell_SlotHotkeyReservedKeys[code]
+				and not B3Spell_SlotHotkeyCodeToPos[code]
+			then
+				local canonicalName = B3Spell_SlotHotkeyKeyName(code) or name
+				B3Spell_SlotHotkeyPosToCode[pos] = code
+				B3Spell_SlotHotkeyPosToName[pos] = canonicalName
+				B3Spell_SlotHotkeyCodeToPos[code] = pos
+			end
+		end
+	end
+end
+
+function B3Spell_SlotHotkeyWrite(pos)
+	local name = B3Spell_SlotHotkeyPosToName[pos] or "None"
+	Infinity_SetINIValue('Bubbs Spell Menu Extended', 'Slot Hotkey '..pos, name)
+end
+
+function B3Spell_SlotHotkeyAssign(pos, code)
+	if not pos or pos < 1 or pos > B3Spell_SlotHotkeyCount then return end
+	if code == nil or B3Spell_SlotHotkeyReservedKeys[code] then return end
+	local name = B3Spell_SlotHotkeyKeyName(code)
+	if not name then return end
+
+	local oldPos = B3Spell_SlotHotkeyCodeToPos[code]
+	if oldPos and oldPos ~= pos then
+		B3Spell_SlotHotkeyPosToCode[oldPos] = nil
+		B3Spell_SlotHotkeyPosToName[oldPos] = nil
+		B3Spell_SlotHotkeyCodeToPos[code] = nil
+		B3Spell_SlotHotkeyWrite(oldPos)
+	end
+
+	local oldCode = B3Spell_SlotHotkeyPosToCode[pos]
+	if oldCode and oldCode ~= code then
+		B3Spell_SlotHotkeyCodeToPos[oldCode] = nil
+	end
+
+	B3Spell_SlotHotkeyPosToCode[pos] = code
+	B3Spell_SlotHotkeyPosToName[pos] = name
+	B3Spell_SlotHotkeyCodeToPos[code] = pos
+	B3Spell_SlotHotkeyWrite(pos)
+
+	if B3Spell_SyncSlotHotkeyLabels then
+		B3Spell_SyncSlotHotkeyLabels()
+	end
+end
+
+function B3Spell_SlotHotkeyUnbind(pos)
+	local code = B3Spell_SlotHotkeyPosToCode[pos]
+	if not code then return end
+	B3Spell_SlotHotkeyPosToCode[pos] = nil
+	B3Spell_SlotHotkeyPosToName[pos] = nil
+	B3Spell_SlotHotkeyCodeToPos[code] = nil
+	B3Spell_SlotHotkeyWrite(pos)
+
+	if B3Spell_SyncSlotHotkeyLabels then
+		B3Spell_SyncSlotHotkeyLabels()
+	end
+end
+
+function B3Spell_SlotHotkeyGetSpellDataAt(pos)
+	local count = 0
+	for row = 1, #B3Spell_SlotRowInfo do
+		local slotInstances = B3Spell_SlotRowInfo[row].slotInstances
+		for _, actionData in ipairs(slotInstances) do
+			if actionData.spellData then
+				count = count + 1
+				if count == pos then
+					return actionData.spellData
+				end
+			end
+		end
+	end
+	return nil
+end
+
+function B3Spell_SlotHotkeyGetMousePos()
+	if EEex_Menu_GetMousePos then
+		local ok, x, y = pcall(EEex_Menu_GetMousePos)
+		if ok and type(x) == "number" then
+			return x, y
+		end
+	end
+	local ok, x, y = pcall(Infinity_GetMousePosition)
+	if ok and type(x) == "number" then
+		return x, y
+	end
+	return nil
+end
+
+function B3Spell_SlotHotkeyGetPositionAt(x, y)
+	if not x or not y then return nil end
+	local count = 0
+	for row = 1, #B3Spell_SlotRowInfo do
+		local slotInstances = B3Spell_SlotRowInfo[row].slotInstances
+		for _, actionData in ipairs(slotInstances) do
+			if actionData.spellData then
+				count = count + 1
+				local ax, ay, aw, ah = actionData.slotHotkeyX, actionData.slotHotkeyY, actionData.slotHotkeyW, actionData.slotHotkeyH
+				if ax and x >= ax and x < ax + aw and y >= ay and y < ay + ah then
+					return count
+				end
+			end
+		end
+	end
+	return nil
+end
+
 function B3Spell_KeyPressedListener(keyPressed)
 
 	if worldScreen ~= e:GetActiveEngine() or not Infinity_IsMenuOnStack("WORLD_ACTIONBAR") then
@@ -24,6 +203,34 @@ function B3Spell_KeyPressedListener(keyPressed)
 	end
 
 	if Infinity_IsMenuOnStack("B3Spell_Menu") then
+
+		if B3Spell_SlotHotkeyBindMode then
+			if keyPressed == B3Spell_SlotHotkeyEscapeCode then
+				B3Spell_ExitSlotHotkeyBindMode()
+				return true
+			end
+			if not B3Spell_SlotHotkeyReservedKeys[keyPressed] then
+				local mx, my = B3Spell_SlotHotkeyGetMousePos()
+				local pos = B3Spell_SlotHotkeyGetPositionAt(mx, my)
+				if pos then
+					B3Spell_SlotHotkeyAssign(pos, keyPressed)
+				end
+			end
+			return true
+		end
+
+		if B3Spell_SlotHotkeys == 1
+			and (Infinity_TextEditHasFocus() == 0 or B3Spell_SlotHotkeyIsFunctionKey(keyPressed))
+		then
+			local slotHotkeyPos = B3Spell_SlotHotkeyCodeToPos[keyPressed]
+			if slotHotkeyPos then
+				local spellData = B3Spell_SlotHotkeyGetSpellDataAt(slotHotkeyPos)
+				if spellData and not spellData.spellDisabled then
+					B3Spell_CastSpellData(spellData)
+				end
+				return true -- consume keypress even if the slot is missing/empty
+			end
+		end
 
 		if Infinity_TextEditHasFocus() == 0 then
 
@@ -299,6 +506,7 @@ function B3Spell_OnGameDestroyed()
 	-- they don't confuse the spell menu on next loaded save
 	B3Spell_SpriteID = nil
 	B3Spell_Mode = B3Spell_GetDefaultMode()
+	B3Spell_ClearSpellListCache()
 end
 EEex_GameState_AddDestroyedListener(B3Spell_OnGameDestroyed)
 
@@ -551,12 +759,110 @@ end
 -- Filling B3Spell_SpellListInfo / B3Spell_SpellResrefToData / B3Spell_KeyToSpellData / B3Spell_FilteredSpellListInfo --
 ------------------------------------------------------------------------------------------------------------------------
 
+B3Spell_SpellListCache = {}
+B3Spell_SpellListCacheTTL = 60000
+B3Spell_SpellListCacheMaxEntries = 64
+
+function B3Spell_ClearSpellListCache()
+	B3Spell_SpellListCache = {}
+end
+
+local function B3Spell_GetSpellListCacheKey(sprite, mode)
+	return tostring(sprite.m_id) .. ":" .. tostring(mode) .. ":" .. (B3Spell_CheatMode and "1" or "0")
+end
+
+local function B3Spell_GetSpellListFingerprint(sprite, mode)
+	local parts = {}
+	local addButtons = function(quickButtons, actualModeType, quickButtonType)
+		EEex_Utility_IterateCPtrList(quickButtons, function(m_CButtonData)
+			parts[#parts + 1] = table.concat({
+				tostring(quickButtonType or ""),
+				tostring(actualModeType or ""),
+				tostring(m_CButtonData.m_abilityId.m_res:get()),
+				tostring(m_CButtonData.m_abilityId.m_abilityNum),
+				tostring(m_CButtonData.m_count),
+				tostring(m_CButtonData.m_bDisabled),
+				tostring(m_CButtonData.m_name),
+				tostring(m_CButtonData.m_icon:get()),
+			}, "|")
+		end)
+	end
+	if mode == B3Spell_Modes.Normal then
+		addButtons(sprite:GetQuickButtons(2, 0), B3Spell_Modes.Normal, 2)
+	elseif mode == B3Spell_Modes.Innate then
+		addButtons(sprite:GetQuickButtons(4, 0), B3Spell_Modes.Innate, 4)
+	elseif mode == B3Spell_Modes.Quick then
+		addButtons(sprite:GetQuickButtons(2, 0), B3Spell_Modes.Quick, 2)
+		addButtons(sprite:GetQuickButtons(4, 0), B3Spell_Modes.Quick, 4)
+	elseif mode == B3Spell_Modes.Opcode214 then
+		addButtons(sprite:GetInternalButtonList(), B3Spell_Modes.Opcode214, 0)
+	elseif mode == B3Spell_Modes.Monolithic then
+		addButtons(sprite:GetQuickButtons(2, 0), B3Spell_Modes.Normal, 2)
+		addButtons(sprite:GetQuickButtons(4, 0), B3Spell_Modes.Innate, 4)
+	end
+	if mode == B3Spell_Modes.Innate or mode == B3Spell_Modes.Monolithic then
+		local class = sprite:getClass()
+		parts[#parts + 1] = "class=" .. tostring(class)
+		if class == 15 then
+			parts[#parts + 1] = "thieving=" .. (B3Spell_IsThievingDisabled() and "1" or "0")
+		end
+	end
+	return table.concat(parts, ";")
+end
+
+local function B3Spell_PruneSpellListCache()
+	local count = 0
+	for _ in pairs(B3Spell_SpellListCache) do
+		count = count + 1
+	end
+	if count <= B3Spell_SpellListCacheMaxEntries then
+		return
+	end
+	local oldestKey = nil
+	local oldestUsed = nil
+	for key, entry in pairs(B3Spell_SpellListCache) do
+		local used = entry.lastUsed or 0
+		if not oldestUsed or used < oldestUsed then
+			oldestKey = key
+			oldestUsed = used
+		end
+	end
+	if oldestKey then
+		B3Spell_SpellListCache[oldestKey] = nil
+	end
+end
+
 -- Used in M_B3Spel.lua
 function B3Spell_FillSpellListInfo()
 	(B3Spell_CheatMode and B3Spell_CheatFillFunctions or B3Spell_FillFunctions)[B3Spell_Mode]()
 end
 
 function B3Spell_FillFromMemorized()
+
+	local sprite = EEex_GameObject_GetSelected()
+	if not sprite:isSprite() then
+		error("[B3Spell_FillSpellListInfo] (ASSERT) Invalid actorID")
+		return
+	end
+
+	local mode = B3Spell_Mode
+	local cacheKey = B3Spell_GetSpellListCacheKey(sprite, mode)
+	local fingerprint = B3Spell_GetSpellListFingerprint(sprite, mode)
+	local now = Infinity_GetClockTicks()
+	local cached = B3Spell_SpellListCache[cacheKey]
+	if cached and cached.fingerprint == fingerprint
+		and (now - cached.timestamp) < B3Spell_SpellListCacheTTL
+	then
+		B3Spell_SpellListInfo = cached.spellListInfo
+		B3Spell_SpellResrefToData = cached.spellResrefToData
+		B3Spell_KeyToSpellData = cached.keyToSpellData
+		B3Spell_FilteredSpellListInfo = cached.spellListInfo
+		for _, resrefData in pairs(B3Spell_SpellResrefToData) do
+			resrefData.iconData = nil
+		end
+		cached.lastUsed = now
+		return
+	end
 
 	B3Spell_SpellListInfo = {}
 	B3Spell_SpellResrefToData = {}
@@ -572,12 +878,6 @@ function B3Spell_FillFromMemorized()
 	--     ["spellName"]          = The spell's true name,
 	--     ["spellResref"]        = The spell's resref,
 	--     ["spellType"]          = The spell's type: Special (0), Wizard (1), Priest (2), Psionic (3), Innate (4), Bard song (5)
-
-	local sprite = EEex_GameObject_GetSelected()
-	if not sprite:isSprite() then
-		error("[B3Spell_FillSpellListInfo] (ASSERT) Invalid actorID")
-		return
-	end
 
 	local spellNameToKey = B3Spell_CacheSpellNameToKeyBindings()
 
@@ -803,6 +1103,16 @@ function B3Spell_FillFromMemorized()
 
 	B3Spell_FilteredSpellListInfo = B3Spell_SpellListInfo
 	B3Spell_SortFilteredSpellListInfo()
+
+	B3Spell_SpellListCache[cacheKey] = {
+		fingerprint = fingerprint,
+		timestamp = Infinity_GetClockTicks(),
+		lastUsed = now,
+		spellListInfo = B3Spell_SpellListInfo,
+		spellResrefToData = B3Spell_SpellResrefToData,
+		keyToSpellData = B3Spell_KeyToSpellData,
+	}
+	B3Spell_PruneSpellListCache()
 end
 
 -----------

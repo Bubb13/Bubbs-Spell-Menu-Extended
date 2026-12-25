@@ -35,6 +35,10 @@
 @31 = ~特殊能力优先：~                   // %B3Spell_Tooltip_MonolithicDisplaySortModeInnatesFirst%
 @32 = ~法术优先：~                    // %B3Spell_Tooltip_MonolithicDisplaySortModeSpellsFirst%
 @33 = ~字母顺序：~             // %B3Spell_Tooltip_MonolithicDisplayModePurelyAlphabetical%
+@36 = ~格子快捷键（F1-F11）：~ // %B3Spell_Tooltip_Slot_Hotkeys%
+@37 = ~显示格子快捷键标签：~ // %B3Spell_Tooltip_Show_Slot_Hotkeys%
+@38 = ~设置格子快捷键~ // %B3Spell_Tooltip_Edit_Slot_Hotkeys%
+@39 = ~格子快捷键设置：鼠标移到法术格上按新键；右键格子清除；Esc 退出~ // %B3Spell_Tooltip_Slot_Hotkeys_Bind_Hint%
 
 //////////////////
 // B3Spell.menu //
